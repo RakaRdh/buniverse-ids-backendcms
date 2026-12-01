@@ -260,7 +260,8 @@ class ModeratorController extends BaseAdminController
                 'role_text' => $roleText,
                 'photo_url' => $data['photo_url'] ?? null,
             ],
-            'message' => 'Moderator added successfully.',
+            'message'   => 'Moderator added successfully.',
+            'csrf_hash' => csrf_hash(),
         ]);
     }
 }

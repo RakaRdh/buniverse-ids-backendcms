@@ -62,9 +62,23 @@ class HighlightController extends BaseAdminController
         return ($httpCode === 200 && !empty($res)) ? $res : null;
     }
 
-    private function fetchAndStoreThumbnail(int $highlightId, string $url, $uploadedFile = null): bool
+    private function resolveThumbnailPaths(int $eventId, int $highlightId): array
     {
-        $targetDir = FCPATH . 'uploads/highlights/';
+        $scopedRel = 'uploads/events/' . $eventId . '/highlights/' . $highlightId . '.jpg';
+        $legacyRel = 'uploads/highlights/' . $highlightId . '.jpg';
+
+        if (file_exists(FCPATH . $scopedRel)) {
+            return ['exists' => true, 'rel' => $scopedRel];
+        }
+        if (file_exists(FCPATH . $legacyRel)) {
+            return ['exists' => true, 'rel' => $legacyRel];
+        }
+        return ['exists' => false, 'rel' => $scopedRel];
+    }
+
+    private function fetchAndStoreThumbnail(int $eventId, int $highlightId, string $url, $uploadedFile = null): bool
+    {
+        $targetDir = FCPATH . 'uploads/events/' . $eventId . '/highlights/';
         if (!is_dir($targetDir)) {
             @mkdir($targetDir, 0775, true);
         }
@@ -241,9 +255,9 @@ class HighlightController extends BaseAdminController
             $parsed = $this->detectPlatformAndId($hl['youtube_url'] ?? '');
             $hl['platform'] = $parsed['platform'];
 
-            $localThumbPath = FCPATH . 'uploads/highlights/' . $hl['id'] . '.jpg';
-            if (file_exists($localThumbPath)) {
-                $hl['display_thumb'] = base_url('uploads/highlights/' . $hl['id'] . '.jpg');
+            $resolvedThumb = $this->resolveThumbnailPaths((int)$eventId, (int)$hl['id']);
+            if ($resolvedThumb['exists']) {
+                $hl['display_thumb'] = base_url($resolvedThumb['rel']);
             } elseif ($hl['platform'] === 'youtube') {
                 $hl['display_thumb'] = "https://i.ytimg.com/vi/{$hl['video_id']}/hqdefault.jpg";
             } else {
@@ -267,9 +281,9 @@ class HighlightController extends BaseAdminController
             if ($editHighlight) {
                 $parsed = $this->detectPlatformAndId($editHighlight['youtube_url'] ?? '');
                 $editHighlight['platform'] = $parsed['platform'];
-                $localThumbPath = FCPATH . 'uploads/highlights/' . $editHighlight['id'] . '.jpg';
-                $editHighlight['has_custom_thumb'] = file_exists($localThumbPath);
-                $editHighlight['custom_thumb_url'] = $editHighlight['has_custom_thumb'] ? base_url('uploads/highlights/' . $editHighlight['id'] . '.jpg') : '';
+                $resolvedEditThumb = $this->resolveThumbnailPaths((int)$eventId, (int)$editHighlight['id']);
+                $editHighlight['has_custom_thumb'] = $resolvedEditThumb['exists'];
+                $editHighlight['custom_thumb_url'] = $resolvedEditThumb['exists'] ? base_url($resolvedEditThumb['rel']) : '';
             }
         }
 
@@ -399,7 +413,7 @@ class HighlightController extends BaseAdminController
 
         if ($insertId) {
             $coverFile = $this->request->getFile('cover_image');
-            $this->fetchAndStoreThumbnail((int)$insertId, $mediaUrl, $coverFile);
+            $this->fetchAndStoreThumbnail((int)$eventId, (int)$insertId, $mediaUrl, $coverFile);
         }
 
         return redirect()->to(base_url('admin/highlights'))->with('success', 'Highlight (' . strtoupper($parsed['platform']) . ') berhasil ditambahkan.');
@@ -451,7 +465,7 @@ class HighlightController extends BaseAdminController
         ]);
 
         $coverFile = $this->request->getFile('cover_image');
-        $this->fetchAndStoreThumbnail($id, $mediaUrl, $coverFile);
+        $this->fetchAndStoreThumbnail((int)$eventId, $id, $mediaUrl, $coverFile);
 
         return redirect()->to(base_url('admin/highlights'))->with('success', 'Highlight (' . strtoupper($parsed['platform']) . ') berhasil diperbarui.');
     }
@@ -493,9 +507,13 @@ class HighlightController extends BaseAdminController
             return redirect()->back()->with('error', 'Highlight video not found.');
         }
 
-        $localThumb = FCPATH . 'uploads/highlights/' . $id . '.jpg';
-        if (file_exists($localThumb)) {
-            @unlink($localThumb);
+        foreach ([
+            FCPATH . 'uploads/events/' . (int)$eventId . '/highlights/' . $id . '.jpg',
+            FCPATH . 'uploads/highlights/' . $id . '.jpg',
+        ] as $localThumb) {
+            if (file_exists($localThumb)) {
+                @unlink($localThumb);
+            }
         }
 
         $highlightModel->delete($id);

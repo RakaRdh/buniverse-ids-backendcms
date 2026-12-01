@@ -886,6 +886,9 @@ function handleQuickAddSubmit(e) {
     if (photoFile) {
         formData.append('photo_file', photoFile);
     }
+    const csrfInput = document.querySelector('input[name="<?= csrf_token() ?>"]');
+    const csrfValue = csrfInput ? csrfInput.value : '<?= csrf_hash() ?>';
+    formData.append('<?= csrf_token() ?>', csrfValue);
 
     submitBtn.disabled = true;
     submitBtn.textContent = 'Saving...';
@@ -894,7 +897,8 @@ function handleQuickAddSubmit(e) {
     fetch(endpoint, {
         method: 'POST',
         headers: {
-            'X-Requested-With': 'XMLHttpRequest'
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-TOKEN': csrfValue
         },
         body: formData
     })
@@ -902,6 +906,12 @@ function handleQuickAddSubmit(e) {
     .then(data => {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Save & Insert';
+
+        if (data && data.csrf_hash) {
+            document.querySelectorAll('input[name="<?= csrf_token() ?>"]').forEach(el => {
+                el.value = data.csrf_hash;
+            });
+        }
 
         if (data && data.success) {
             const newRecord = data.speaker || data.moderator || data.pengantar;

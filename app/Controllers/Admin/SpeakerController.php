@@ -310,7 +310,8 @@ class SpeakerController extends BaseAdminController
                 'slug'      => $slug,
                 'photo_url' => $data['photo_url'] ?? null,
             ],
-            'message' => 'Speaker added successfully.',
+            'message'   => 'Speaker added successfully.',
+            'csrf_hash' => csrf_hash(),
         ]);
     }
 }

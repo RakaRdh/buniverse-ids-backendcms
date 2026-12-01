@@ -270,7 +270,8 @@ class PengantarController extends BaseAdminController
                 'role_text' => $newPengantar['role_text'],
                 'photo_url' => $newPengantar['photo_url'] ? base_url($newPengantar['photo_url']) : '',
             ],
-            'message' => 'Pengantar registered successfully'
+            'message'   => 'Pengantar registered successfully',
+            'csrf_hash' => csrf_hash(),
         ]);
     }
 }

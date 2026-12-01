@@ -415,10 +415,13 @@ class EventApiController extends ResourceController
                 $platform = 'instagram';
             }
 
-            // Thumbnail resolution
-            $localFile = FCPATH . 'uploads/highlights/' . $hr['id'] . '.jpg';
-            if (file_exists($localFile)) {
-                $thumbUrl = base_url('uploads/highlights/' . $hr['id'] . '.jpg');
+            // Thumbnail resolution (event-scoped path first, fallback to legacy global highlights path)
+            $scopedRel = 'uploads/events/' . (int)$event['id'] . '/highlights/' . $hr['id'] . '.jpg';
+            $legacyRel = 'uploads/highlights/' . $hr['id'] . '.jpg';
+            if (file_exists(FCPATH . $scopedRel)) {
+                $thumbUrl = base_url($scopedRel);
+            } elseif (file_exists(FCPATH . $legacyRel)) {
+                $thumbUrl = base_url($legacyRel);
             } elseif ($platform === 'youtube' && $vid) {
                 $thumbUrl = "https://i.ytimg.com/vi/{$vid}/hqdefault.jpg";
             } else {

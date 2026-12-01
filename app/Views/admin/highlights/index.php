@@ -444,6 +444,8 @@ function updateAllCsrfTokens(tokenName, newHash) {
 
 // 1. Auto-Fetch Judul/Caption saat URL ditempel / diketik / ditekan tombol
 let fetchTimeout = null;
+let lastFetchedUrl = '';
+let isFetchingMeta = false;
 
 function manualFetchCaption() {
     const inputMedia = document.getElementById('inputMediaUrl');
@@ -458,6 +460,9 @@ function manualFetchCaption() {
 function triggerAutoFetch(url, isManual = false) {
     if (!url || url.trim().length < 8) return;
     url = url.trim();
+    if (!isManual && (url === lastFetchedUrl || isFetchingMeta)) return;
+    lastFetchedUrl = url;
+    isFetchingMeta = true;
 
     const titleInput = document.getElementById('inputTitle');
     const badge = document.getElementById('fetchLoadingBadge');
@@ -488,6 +493,7 @@ function triggerAutoFetch(url, isManual = false) {
 
     fetch('<?= base_url('admin/highlights/fetch-metadata') ?>', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
             'X-Requested-With': 'XMLHttpRequest',
             [csrfMetaHeader]: currentHash
@@ -496,6 +502,7 @@ function triggerAutoFetch(url, isManual = false) {
     })
     .then(res => res.json())
     .then(data => {
+        isFetchingMeta = false;
         if (fetchBtn) {
             fetchBtn.disabled = false;
             fetchBtn.textContent = '⚡ Ambil Judul/Caption';
@@ -531,6 +538,7 @@ function triggerAutoFetch(url, isManual = false) {
         }
     })
     .catch(err => {
+        isFetchingMeta = false;
         if (fetchBtn) {
             fetchBtn.disabled = false;
             fetchBtn.textContent = '⚡ Ambil Judul/Caption';
@@ -542,6 +550,18 @@ function triggerAutoFetch(url, isManual = false) {
 
 document.addEventListener('DOMContentLoaded', function() {
     const inputMedia = document.getElementById('inputMediaUrl');
+    const formHighlight = document.getElementById('formHighlight');
+
+    if (formHighlight) {
+        formHighlight.addEventListener('submit', function(e) {
+            clearTimeout(fetchTimeout);
+            if (isFetchingMeta) {
+                e.preventDefault();
+                alert('Sedang mengambil metadata judul dari URL, tunggu sebentar hingga selesai lalu klik Simpan lagi.');
+            }
+        });
+    }
+
     if (inputMedia) {
         inputMedia.addEventListener('input', function() {
             clearTimeout(fetchTimeout);
@@ -551,14 +571,11 @@ document.addEventListener('DOMContentLoaded', function() {
             }, 450);
         });
 
-        inputMedia.addEventListener('change', function() {
-            triggerAutoFetch(this.value);
-        });
-
         inputMedia.addEventListener('paste', function() {
-            setTimeout(() => {
+            clearTimeout(fetchTimeout);
+            fetchTimeout = setTimeout(() => {
                 triggerAutoFetch(inputMedia.value);
-            }, 50);
+            }, 80);
         });
     }
 
