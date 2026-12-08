@@ -94,12 +94,14 @@ class SponsorController extends BaseAdminController
             $message = 'Sponsors & Partnerships image saved.';
         }
 
-        // Sync event_settings sponsor_display_mode
-        $settingModel = new \App\Models\EventSettingModel();
-        $settings = $settingModel->getByEventId($eventId);
-        $newMode = $isActive ? 'package' : 'dedicated';
-        if ($settings) {
-            $settingModel->update($settings['id'], ['sponsor_display_mode' => $newMode, 'updated_by' => $userId]);
+        // Sync event_settings sponsor_display_mode: only auto-switch to 'package' when enabling the banner.
+        // When disabling ($isActive === 0), preserve the current mode so Single Package shows the empty state instead of reverting to Dedicated.
+        if ($isActive) {
+            $settingModel = new \App\Models\EventSettingModel();
+            $settings = $settingModel->getByEventId($eventId);
+            if ($settings) {
+                $settingModel->update($settings['id'], ['sponsor_display_mode' => 'package', 'updated_by' => $userId]);
+            }
         }
 
         return redirect()->back()->with('success', $message);
