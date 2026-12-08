@@ -41,6 +41,8 @@ class ParticipantController extends BaseAdminController
             ->groupEnd();
         }
 
+        $todayDate = date('Y-m-d');
+        $builder->select("participants.*, (SELECT COUNT(*) FROM participant_checkins WHERE participant_checkins.participant_id = participants.id) as checkin_count, (SELECT COUNT(*) FROM participant_checkins WHERE participant_checkins.participant_id = participants.id AND participant_checkins.checkin_date = '{$todayDate}') as checked_in_today");
         $participants = $builder->orderBy('id', 'DESC')->findAll();
 
         // Summary counts
@@ -69,14 +71,62 @@ class ParticipantController extends BaseAdminController
             return redirect()->back()->with('error', 'Participant not found.');
         }
 
-        $newCheckedIn = ((int)$participant['is_checked_in'] === 1) ? 0 : 1;
+        $db = \Config\Database::connect();
+        $action = trim((string)$this->request->getPost('action')); // 'cancel' | 'mark_day_2' | ''
+        $now = date('Y-m-d H:i:s');
+        $today = date('Y-m-d');
+        $adminId = $this->currentAdmin['id'] ?? null;
+
+        $existingLogs = $db->table('participant_checkins')
+            ->where('participant_id', $id)
+            ->orderBy('id', 'ASC')
+            ->get()
+            ->getResultArray();
+        $checkinCount = count($existingLogs);
+        $visitDay = $participant['visit_day'] ?? 'all_days';
+        $isCurrentlyChecked = ((int)$participant['is_checked_in'] === 1) || $checkinCount > 0;
+
+        if ($action === 'cancel' || ($isCurrentlyChecked && $action !== 'mark_day_2' && !($visitDay === 'all_days' && $checkinCount <= 1))) {
+            $participantModel->update($id, [
+                'is_checked_in' => 0,
+                'checked_in_at' => null,
+                'checked_in_by' => null,
+            ]);
+            $db->table('participant_checkins')->where('participant_id', $id)->delete();
+            return redirect()->back()->with('success', 'Check-in status removed.');
+        }
+
+        $effectiveDate = $today;
+        if ($visitDay === 'all_days' && $checkinCount === 1 && $existingLogs[0]['checkin_date'] === $today) {
+            $effectiveDate = date('Y-m-d', strtotime('+1 day', strtotime($today)));
+        }
+
         $participantModel->update($id, [
-            'is_checked_in' => $newCheckedIn,
-            'checked_in_at' => $newCheckedIn ? date('Y-m-d H:i:s') : null,
-            'checked_in_by' => $newCheckedIn ? ($this->currentAdmin['id'] ?? null) : null,
+            'is_checked_in' => 1,
+            'checked_in_at' => $now,
+            'checked_in_by' => $adminId,
         ]);
 
-        $statusMsg = $newCheckedIn ? 'Participant marked as visited/checked-in.' : 'Check-in status removed.';
+        $hasDate = $db->table('participant_checkins')
+            ->where('participant_id', $id)
+            ->where('checkin_date', $effectiveDate)
+            ->countAllResults();
+        if ($hasDate === 0) {
+            $dayNum = $checkinCount + 1;
+            $db->table('participant_checkins')->insert([
+                'participant_id'  => $id,
+                'event_id'        => $participant['event_id'] ?? null,
+                'checkin_date'    => $effectiveDate,
+                'checkin_time'    => $now,
+                'gate_officer_id' => $adminId,
+                'note'            => "Marked as Checked-In (Day {$dayNum}) from CMS",
+                'created_at'      => $now,
+            ]);
+        }
+
+        $statusMsg = ($visitDay === 'all_days' && $checkinCount === 1)
+            ? 'Participant marked as Visited (Day 2).'
+            : 'Participant marked as visited/checked-in.';
         return redirect()->back()->with('success', $statusMsg);
     }
 

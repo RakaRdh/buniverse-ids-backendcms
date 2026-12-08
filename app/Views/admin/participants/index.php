@@ -112,14 +112,24 @@
                                     <span style="color:var(--color-text-muted); font-size:12px;">—</span>
                                 <?php endif; ?>
                             </td>
+                            <?php
+                                $vDay = $p['visit_day'] ?? 'all_days';
+                                $cCount = (int)($p['checkin_count'] ?? 0);
+                                $isChecked = ((int)$p['is_checked_in'] === 1) || $cCount > 0;
+                                $isAllDays = ($vDay === 'all_days');
+                                $checkedToday = (int)($p['checked_in_today'] ?? 0) > 0;
+                                $isDevMode = (ENVIRONMENT === 'development');
+                            ?>
                             <td>
-                                <?php if ($p['is_checked_in']): ?>
+                                <?php if ($isChecked): ?>
                                     <span class="status-pill status-published" style="display:inline-block; margin-bottom:4px;">
-                                        Visited
+                                        <?= ($isAllDays && $cCount <= 1) ? 'Visited (Day 1)' : 'Visited' ?>
                                     </span>
-                                    <div style="font-size:11px; color:var(--color-text-muted);">
-                                        <?= date('H:i, d M Y', strtotime($p['checked_in_at'])) ?>
-                                    </div>
+                                    <?php if (!empty($p['checked_in_at'])): ?>
+                                        <div style="font-size:11px; color:var(--color-text-muted);">
+                                            <?= date('H:i, d M Y', strtotime($p['checked_in_at'])) ?>
+                                        </div>
+                                    <?php endif; ?>
                                 <?php else: ?>
                                     <span class="status-pill status-draft">
                                         Not Yet
@@ -130,14 +140,25 @@
                                 <?= !empty($p['created_at']) ? date('d M Y H:i', strtotime($p['created_at'])) : '—' ?>
                             </td>
                             <td style="text-align: right; white-space:nowrap;">
-                                <form action="<?= base_url('admin/participants/checkin/' . $p['id']) ?>" method="POST" style="display:inline;">
-                                    <?= csrf_field() ?>
-                                    <?php if ($p['is_checked_in']): ?>
-                                        <button type="submit" class="btn btn-outline btn-sm" title="Batalkan Check-in" onclick="return confirm('Batalkan status check-in peserta ini?');">Cancel In</button>
-                                    <?php else: ?>
+                                <?php if (!$isChecked): ?>
+                                    <form action="<?= base_url('admin/participants/checkin/' . $p['id']) ?>" method="POST" style="display:inline;">
+                                        <?= csrf_field() ?>
                                         <button type="submit" class="btn btn-gold btn-sm" title="Tandai Hadir">Mark Visited</button>
+                                    </form>
+                                <?php else: ?>
+                                    <?php if ($isAllDays && $cCount <= 1 && ($isDevMode || !$checkedToday)): ?>
+                                        <form action="<?= base_url('admin/participants/checkin/' . $p['id']) ?>" method="POST" style="display:inline; margin-right:4px;">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="action" value="mark_day_2">
+                                            <button type="submit" class="btn btn-gold btn-sm" title="Tandai Hadir Day 2">Mark Day 2</button>
+                                        </form>
                                     <?php endif; ?>
-                                </form>
+                                    <form action="<?= base_url('admin/participants/checkin/' . $p['id']) ?>" method="POST" style="display:inline;">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="cancel">
+                                        <button type="submit" class="btn btn-outline btn-sm" title="Batalkan Check-in" onclick="return confirm('Batalkan status check-in peserta ini?');">Cancel In</button>
+                                    </form>
+                                <?php endif; ?>
 
                                 <?php if ($currentAdmin['role'] !== 'receptionist'): ?>
                                     <form action="<?= base_url('admin/participants/delete/' . $p['id']) ?>" method="POST" onsubmit="return confirm('Hapus data partisipan ini?');" style="display:inline; margin-left:4px;">
