@@ -50,10 +50,15 @@ class ParticipantController extends BaseAdminController
         $totalCheckedIn  = $participantModel->where('event_id', $eventId)->where('status', 'confirmed')->where('is_checked_in', 1)->countAllResults();
         $unattended      = max(0, $totalRegistered - $totalCheckedIn);
 
+        $failedLogData = $this->fetchFrontendFailedEmailLogs();
+
         $this->data['participants']    = $participants;
         $this->data['totalRegistered'] = $totalRegistered;
         $this->data['totalCheckedIn']  = $totalCheckedIn;
         $this->data['unattended']      = $unattended;
+        $this->data['failedEmailLogs'] = $failedLogData['logs'] ?? [];
+        $this->data['failedTicketMap'] = $failedLogData['tickets'] ?? [];
+        $this->data['failedEmailMap']  = $failedLogData['emails'] ?? [];
         $this->data['filterStatus']    = $filterStatus;
         $this->data['filterCheckedIn'] = $filterCheckedIn;
         $this->data['search']          = $search;
@@ -128,6 +133,117 @@ class ParticipantController extends BaseAdminController
             ? 'Participant marked as Visited (Day 2).'
             : 'Participant marked as visited/checked-in.';
         return redirect()->back()->with('success', $statusMsg);
+    }
+
+    protected function getInternalApiToken(): string
+    {
+        return (string)(env('INTERNAL_API_KEY') ?: 'emf2026-cms-resend-email');
+    }
+
+    protected function getFrontendEmfUrls(string $path): array
+    {
+        $path = '/' . ltrim($path, '/');
+        $candidateUrls = [];
+
+        $configuredUrl = trim((string)env('FRONTEND_EMF_URL'));
+        if ($configuredUrl !== '') {
+            $candidateUrls[] = rtrim($configuredUrl, '/') . $path;
+        }
+
+        if (ENVIRONMENT !== 'development') {
+            $candidateUrls[] = 'https://investor.id/energi-mineral-festival-2026' . $path;
+            $cmsRoot = preg_replace('#/backend/?$#i', '', rtrim(base_url(), '/'));
+            $candidateUrls[] = $cmsRoot . '/energi-mineral-festival-2026' . $path;
+            $candidateUrls[] = 'https://investordailysummit.com/energi-mineral-festival-2026' . $path;
+        } else {
+            $candidateUrls[] = 'http://localhost:8080' . $path;
+            $candidateUrls[] = 'http://127.0.0.1:8080' . $path;
+        }
+
+        return array_values(array_unique($candidateUrls));
+    }
+
+    protected function fetchFrontendFailedEmailLogs(): array
+    {
+        $token = $this->getInternalApiToken();
+        foreach ($this->getFrontendEmfUrls('/api/email-logs') as $url) {
+            try {
+                $client = \Config\Services::curlrequest([
+                    'timeout'     => 2.0,
+                    'http_errors' => false,
+                    'verify'      => false,
+                ]);
+                $resp = $client->get($url, [
+                    'headers' => [
+                        'Accept'           => 'application/json',
+                        'X-Internal-Token' => $token,
+                    ],
+                ]);
+                if ($resp->getStatusCode() === 200) {
+                    $body = json_decode((string)$resp->getBody(), true);
+                    if (is_array($body) && !empty($body['success'])) {
+                        return [
+                            'logs'    => is_array($body['logs'] ?? null) ? $body['logs'] : [],
+                            'tickets' => is_array($body['tickets'] ?? null) ? $body['tickets'] : [],
+                            'emails'  => is_array($body['emails'] ?? null) ? $body['emails'] : [],
+                        ];
+                    }
+                }
+            } catch (\Throwable $e) {
+                // Fallback ke URL berikutnya
+            }
+        }
+        return ['logs' => [], 'tickets' => [], 'emails' => []];
+    }
+
+    public function resendEmail($id)
+    {
+        $participantModel = new ParticipantModel();
+        $participant = $participantModel->find($id);
+        if (!$participant) {
+            return redirect()->back()->with('error', 'Participant not found.');
+        }
+
+        if (empty($participant['email'])) {
+            return redirect()->back()->with('error', 'Participant has no email address.');
+        }
+
+        $token = $this->getInternalApiToken();
+        $candidateUrls = $this->getFrontendEmfUrls('/api/resend-ticket-email');
+
+        $lastError = 'Gagal menghubungi FrontendEMF untuk resend email.';
+        foreach ($candidateUrls as $url) {
+            try {
+                $client = \Config\Services::curlrequest([
+                    'timeout'     => 35,
+                    'http_errors' => false,
+                    'verify'      => false,
+                ]);
+                $resp = $client->post($url, [
+                    'headers' => [
+                        'Accept'           => 'application/json',
+                        'X-Internal-Token' => $token,
+                    ],
+                    'json' => [
+                        'participant_id' => (int)$id,
+                    ],
+                ]);
+
+                $status = $resp->getStatusCode();
+                $body = json_decode((string)$resp->getBody(), true);
+                if (is_array($body) && array_key_exists('success', $body)) {
+                    if ($status >= 200 && $status < 300 && !empty($body['success'])) {
+                        return redirect()->back()->with('success', $body['message'] ?? ('Email e-ticket berhasil dikirim ulang ke ' . $participant['email']));
+                    }
+                    return redirect()->back()->with('error', $body['message'] ?? 'Gagal mengirim ulang email.');
+                }
+                $lastError = "HTTP {$status} dari {$url}";
+            } catch (\Throwable $e) {
+                $lastError = $e->getMessage();
+            }
+        }
+
+        return redirect()->back()->with('error', 'Resend email gagal: ' . $lastError);
     }
 
     public function delete($id)

@@ -187,6 +187,7 @@ $routes->group('admin', ['filter' => 'auth'], function ($routes) {
     $routes->get('participants', 'Admin\ParticipantController::index');
     $routes->get('participants/export', 'Admin\ParticipantController::export');
     $routes->post('participants/checkin/(:num)', 'Admin\ParticipantController::checkin/$1');
+    $routes->post('participants/resend-email/(:num)', 'Admin\ParticipantController::resendEmail/$1');
     $routes->post('participants/delete/(:num)', 'Admin\ParticipantController::delete/$1');
 
     // E-Invitation: Guest Lists

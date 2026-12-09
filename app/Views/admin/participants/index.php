@@ -56,6 +56,47 @@
     </form>
 </div>
 
+<?php if (!empty($failedEmailLogs)): ?>
+<details class="cms-card" style="margin-bottom:16px; border-left:4px solid #dc2626; padding:12px 18px;">
+    <summary style="cursor:pointer; font-weight:700; font-size:13px; color:#b91c1c; display:flex; align-items:center; justify-content:space-between; list-style:none;">
+        <span>⚠ Log Email Gagal Terkirim (FrontendEMF) — <?= count($failedEmailLogs) ?> catatan ditemukan (klik untuk lihat)</span>
+        <span style="font-size:11.5px; font-weight:500; color:var(--color-text-muted);">Dari writable/logs/log-*.log (7 hari terakhir)</span>
+    </summary>
+    <div style="margin-top:12px; max-height:220px; overflow-y:auto; border-top:1px solid var(--color-border, #e5e7eb); padding-top:8px;">
+        <table class="cms-table" style="font-size:12px; margin:0;">
+            <thead>
+                <tr>
+                    <th style="width:150px;">Waktu Log</th>
+                    <th style="width:230px;">Email Tujuan</th>
+                    <th>Alasan Error</th>
+                    <th style="width:110px; text-align:right;">Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($failedEmailLogs as $fLog): ?>
+                    <?php $searchTarget = !empty($fLog['ticket_code']) ? $fLog['ticket_code'] : ($fLog['email'] ?? ''); ?>
+                    <tr>
+                        <td style="white-space:nowrap; color:var(--color-text-muted);"><?= esc($fLog['timestamp'] ?? '-') ?></td>
+                        <td style="font-weight:600;">
+                            <?= esc($fLog['email'] ?: '(tidak terdeteksi)') ?>
+                            <?php if (!empty($fLog['ticket_code'])): ?>
+                                <div style="font-size:11px; color:var(--color-text-muted); font-weight:500;">Tiket: <code><?= esc($fLog['ticket_code']) ?></code></div>
+                            <?php endif; ?>
+                        </td>
+                        <td style="color:#991b1b;"><?= esc($fLog['reason'] ?? '-') ?></td>
+                        <td style="text-align:right;">
+                            <?php if ($searchTarget !== ''): ?>
+                                <a href="<?= base_url('admin/participants?search=' . urlencode($searchTarget)) ?>" class="btn btn-outline btn-sm">Cari Peserta</a>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</details>
+<?php endif; ?>
+
 <!-- Table Card -->
 <div class="cms-card">
     <div class="card-title-bar">
@@ -92,6 +133,20 @@
                             <td>
                                 <div style="font-weight:700; color:var(--color-text-primary);"><?= esc($p['full_name']) ?></div>
                                 <div style="font-size:12px; color:var(--color-text-muted);"><?= esc($p['email']) ?></div>
+                                <?php
+                                    $pTicketCode = (string)($p['ticket_code'] ?? '');
+                                    $pEmailLower = strtolower(trim((string)($p['email'] ?? '')));
+                                    $failedLogTs = ($pTicketCode !== '' && isset($failedTicketMap[$pTicketCode]))
+                                        ? $failedTicketMap[$pTicketCode]
+                                        : (($pEmailLower !== '' && isset($failedEmailMap[$pEmailLower])) ? $failedEmailMap[$pEmailLower] : null);
+                                ?>
+                                <?php if ($failedLogTs !== null): ?>
+                                    <div style="margin-top:2px;">
+                                        <span style="display:inline-block; font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:4px; background:#fee2e2; color:#b91c1c;" title="Tercatat gagal di log FrontendEMF pada <?= esc($failedLogTs) ?>">
+                                            Email Gagal (Log: <?= esc(substr($failedLogTs, 5, 11)) ?>)
+                                        </span>
+                                    </div>
+                                <?php endif; ?>
                                 <div style="font-size:11.5px; color:var(--color-text-muted);"><?= esc($p['phone']) ?></div>
                             </td>
                             <td>
@@ -157,6 +212,13 @@
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="cancel">
                                         <button type="submit" class="btn btn-outline btn-sm" title="Batalkan Check-in" onclick="return confirm('Batalkan status check-in peserta ini?');">Cancel In</button>
+                                    </form>
+                                <?php endif; ?>
+
+                                <?php if (!empty($p['email'])): ?>
+                                    <form action="<?= base_url('admin/participants/resend-email/' . $p['id']) ?>" method="POST" style="display:inline; margin-left:4px;" onsubmit="return confirm('Kirim ulang e-ticket ke <?= esc($p['email'], 'js') ?> (Kode: <?= esc($p['ticket_code'] ?? '', 'js') ?>)?');">
+                                        <?= csrf_field() ?>
+                                        <button type="submit" class="btn btn-outline btn-sm" title="Kirim Ulang Email E-Ticket">Resend Email</button>
                                     </form>
                                 <?php endif; ?>
 
